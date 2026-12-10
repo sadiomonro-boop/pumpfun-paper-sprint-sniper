@@ -39,9 +39,11 @@ const BUY_SIZE_LAMPORTS = 50_000_000n; // 0.05 SOL target buy
 const MIN_BUY_LAMPORTS = 10_000_000n; // 0.01 SOL guardrail floor
 const MIN_REAL_RESERVE_LAMPORTS = 1_000_000_000n; // 1 SOL real reserve
 const MAX_OPEN_POSITIONS = 5;
-const TAKE_PROFIT_BPS = 1500; // +15%
-const STOP_LOSS_BPS = 1000; // -10%
-const MAX_HOLD_SLOTS = 1500;
+const TAKE_PROFIT_BPS = 1000; // +10%
+const STOP_LOSS_BPS = 500; // -5%
+const MAX_HOLD_SLOTS = 600;
+const TRAIL_ARM_BPS = 1000; // arm the trailing stop once the peak is +10%
+const TRAIL_DROP_BPS = 500; // exit once the price retraces 5% from its peak
 const COOLDOWN_SLOTS = 200;
 const BUY_SLIPPAGE_BPS = 500;
 const SELL_SLIPPAGE_BPS = 2000;
@@ -339,7 +341,15 @@ class SniperBot {
       if (orders.length >= this.maxOrdersPerBatch) break;
       const gain = gainBps(priceNum(curve), priceDen(curve), entry.entryNum, entry.entryDen);
       const heldTooLong = batch.slot - entry.fillSlot >= MAX_HOLD_SLOTS;
-      if (gain >= BigInt(TAKE_PROFIT_BPS) || gain <= -BigInt(STOP_LOSS_BPS) || heldTooLong) {
+      // Update the peak before the exit checks so the trailing stop can
+      // fire on the same batch the price first retraces from its peak.
+      if (cmpPrice(priceNum(curve), priceDen(curve), entry.peakNum, entry.peakDen) > 0) {
+        entry.peakNum = priceNum(curve);
+        entry.peakDen = priceDen(curve);
+      }
+      const peakGain = gainBps(entry.peakNum, entry.peakDen, entry.entryNum, entry.entryDen);
+      const trailedOff = peakGain >= BigInt(TRAIL_ARM_BPS) && gain <= peakGain - BigInt(TRAIL_DROP_BPS);
+      if (gain >= BigInt(TAKE_PROFIT_BPS) || gain <= -BigInt(STOP_LOSS_BPS) || heldTooLong || trailedOff) {
         const tokens = held.get(entry.mint);
         if (tokens === undefined || tokens === 0n) continue;
         const id = this.nextId("s");
@@ -354,12 +364,6 @@ class SniperBot {
         // the same position in a later batch before the fill lands.
         this.entries.delete(entry.mint);
         this.cooldownUntil.set(entry.mint, batch.slot + COOLDOWN_SLOTS);
-      } else {
-        // Track the peak for the record (no trailing stop in v1).
-        if (cmpPrice(priceNum(curve), priceDen(curve), entry.peakNum, entry.peakDen) > 0) {
-          entry.peakNum = priceNum(curve);
-          entry.peakDen = priceDen(curve);
-        }
       }
     }
 
