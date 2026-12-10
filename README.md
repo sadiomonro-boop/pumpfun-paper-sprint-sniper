@@ -13,11 +13,15 @@ paper money against a 6-hour replay of real pump.fun chain events.
 - **Snipe the second trade.** The bot watches each newly created coin and
   buys on its second trade — early enough to catch momentum, late enough to
   skip coins that die on the first tick.
-- **Take profit at +15%, stop loss at −10%.** Every position exits on the
+- **Take profit at +10%, stop loss at −5%.** Every position exits on the
   first touch of either level, so no winner is ridden back to zero and no
-  loser is allowed to bleed.
-- **Maximum hold of 1500 blocks.** A position that never touches either level
+  loser is allowed to bleed. (v2 fast scalp; v1 used +15% / −10%.)
+- **Maximum hold of 600 blocks.** A position that never touches either level
   is closed at the hold limit, freeing capital for the next coin.
+- **Trailing stop (v2 code, inert at TP +10%).** The exit block also tracks
+  each position's peak and would sell on a 5% retrace once the peak reaches
+  +10%; at the current +10% take-profit the TP fires first, so the trailing
+  leg only matters if TP is ever raised above the arm level.
 - **Fully deterministic.** Same replay in, same action log out — the harness
   runs the bot twice and the two logs must match byte for byte. No network,
   no randomness, no clock reads inside the strategy.
